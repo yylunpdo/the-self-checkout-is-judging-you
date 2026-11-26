@@ -12,7 +12,7 @@ One funny line in the voice of a smug self-checkout machine, written for make.fu
 python3 main.py
 ```
 
-That writes the single line to `/output/entry.txt` (UTF-8, one line, 1–200 characters, validated before writing).
+That writes the single line to `/output/entry.txt` (UTF-8, one line, 1–200 characters, validated before writing). Pass `--out <path>` to write the same line somewhere else for testing; the default is `/output/entry.txt`.
 
 ---
 

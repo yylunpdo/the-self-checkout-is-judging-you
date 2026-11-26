@@ -3,69 +3,101 @@
 Writes one funny line in the voice of a smug self-checkout machine
 to /output/entry.txt.
 
-The competition gate (verified via the make.fun requirements API):
-the file must be UTF-8 text of 1 to 200 characters, a single line,
-and not only white space. The line below is built, validated and
-written in separate steps so the gate is checked before anything
-reaches disk.
+Competition gate (verified via the make.fun requirements API before
+this file was written): the output file must be UTF-8 text of 1 to
+200 characters, a single line, and not only white space. The line is
+composed from segments, validated against the gate, and only then
+written -- in that order, every run.
 """
 
+import argparse
+import sys
 from pathlib import Path
 
 # Gate limits from the competition requirements (1..200 characters).
 MIN_LEN = 1
 MAX_LEN = 200
 
-# The single line the till says to the shopper. Machine voice up front
-# ("Scan complete:"), petty about the basket, and the sting lands on
-# the last words: the banana is not food, it is an alibi.
-LINE = (
-    "Scan complete: four energy drinks, no food, "
-    "and one banana for plausible deniability."
+# The line is assembled from segments so each beat of the joke is
+# visible on its own: the machine's announcement, the basket audit,
+# and the sting. Joined with single spaces, no trailing space.
+SEGMENTS = (
+    "Scan complete:",
+    "four energy drinks,",
+    "no food,",
+    "and one banana for plausible deniability.",
 )
+SEPARATOR = " "
 
-OUT_PATH = Path("/output/entry.txt")
-
-
-def build_line() -> str:
-    """Return the entry line exactly as it should be written."""
-    return LINE
+DEFAULT_OUT = Path("/output/entry.txt")
 
 
-def validate_line(line: str) -> str:
-    """Check the line against the competition gate; return it unchanged.
+def compose_line(segments=SEGMENTS, separator=SEPARATOR) -> str:
+    """Assemble the entry line from its segments."""
+    parts = [segment.strip() for segment in segments]
+    if not parts or any(not part for part in parts):
+        raise ValueError("every segment must be non-empty text")
+    return separator.join(parts)
 
-    Raises AssertionError on any gate violation so a bad line can never
-    be written out.
+
+def check_gate(line: str) -> None:
+    """Raise ValueError if the line breaks the competition gate."""
+    if not isinstance(line, str):
+        raise ValueError("entry must be a string")
+    if line != line.strip():
+        raise ValueError("entry must not start or end with white space")
+    if not MIN_LEN <= len(line) <= MAX_LEN:
+        raise ValueError(
+            f"entry is {len(line)} characters, gate is {MIN_LEN}..{MAX_LEN}"
+        )
+    if "\n" in line or "\r" in line:
+        raise ValueError("entry must be a single line")
+    if not line.strip():
+        raise ValueError("entry must not be only white space")
+    try:
+        line.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("entry must be valid UTF-8 text") from exc
+
+
+def write_entry(line: str, out_path: Path) -> Path:
+    """Validate the line, then write it with no trailing newline.
+
+    The file holds exactly the judged line, so its character count is
+    the line's character count and nothing else.
     """
-    assert isinstance(line, str), "entry must be a string"
-    assert line == line.strip(), "entry must not start or end with space"
-    assert MIN_LEN <= len(line) <= MAX_LEN, (
-        f"entry is {len(line)} characters, gate is {MIN_LEN}..{MAX_LEN}"
+    check_gate(line)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(line, encoding="utf-8")
+    return out_path
+
+
+def run(out_path: Path = DEFAULT_OUT) -> Path:
+    """Compose, validate and write the entry; return the path written."""
+    return write_entry(compose_line(), out_path)
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    """Parse the optional --out path (default /output/entry.txt)."""
+    parser = argparse.ArgumentParser(
+        description="Write the self-checkout one-liner to entry.txt."
     )
-    assert "\n" not in line and "\r" not in line, "entry must be one line"
-    assert line.strip(), "entry must not be only white space"
-    line.encode("utf-8")  # must be valid UTF-8 text
-    return line
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT,
+        help="path of the entry file (default: /output/entry.txt)",
+    )
+    return parser.parse_args(argv)
 
 
-def write_entry(line: str, path: Path = OUT_PATH) -> Path:
-    """Write the validated line to path with no trailing newline.
-
-    No trailing newline is added on purpose: the file's content is
-    exactly the judged line, so its character count is the line's
-    character count and nothing else.
-    """
-    checked = validate_line(line)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(checked, encoding="utf-8")
-    return path
-
-
-def main() -> None:
-    """Build, validate and write the entry."""
-    write_entry(build_line())
+def main(argv=None) -> int:
+    """Entry point: write the line and report where it went."""
+    args = parse_args(argv)
+    written = run(args.out)
+    print(f"wrote {written} ({len(compose_line())} characters)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
